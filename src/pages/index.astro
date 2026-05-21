@@ -1,0 +1,52 @@
+---
+import { getCollection } from 'astro:content';
+import Layout from '../layouts/Layout.astro';
+
+const notes = await getCollection('notes');
+notes.sort((a, b) => a.data.title?.localeCompare(b.data.title || a.id));
+---
+
+<Layout title="Mi Obsidian Web">
+  <aside class="sidebar">
+    <h1 style="font-size: 1.5rem; margin-bottom: 1.5rem; color: #a78bfa;">📓 Mis Notas</h1>
+    <input type="text" id="search" placeholder="Buscar..." />
+    <ul style="list-style: none;" id="notes-list">
+      {notes.map((note) => (
+        <li style="margin-bottom: 0.5rem;">
+          <a href={`/notes/${note.id}`} style="display: block; padding: 8px; border-radius: 6px;">
+            📄 {note.data.title || note.id}
+          </a>
+        </li>
+      ))}
+    </ul>
+    <p style="margin-top: 2rem; font-size: 0.8rem; color: #666;">
+      {notes.length} notas
+    </p>
+  </aside>
+
+  <main class="main">
+    <h1>Bienvenido</h1>
+    <p style="color: #888;">Selecciona una nota del menú lateral.</p>
+    
+    <h2 style="margin-top: 2rem;">Notas Recientes</h2>
+    {notes.slice(0, 6).map((note) => (
+      <a href={`/notes/${note.id}`} class="note-card">
+        <h3 style="color: white; margin-bottom: 0.5rem;">{note.data.title || note.id}</h3>
+        <p style="color: #888; font-size: 0.9rem; margin: 0;">Click para ver →</p>
+      </a>
+    ))}
+  </main>
+
+  <script>
+    const search = document.getElementById('search');
+    const items = document.querySelectorAll('#notes-list li');
+    
+    search?.addEventListener('input', (e) => {
+      const query = e.target.value.toLowerCase();
+      items.forEach((item) => {
+        const text = item.textContent?.toLowerCase() || '';
+        (item as HTMLElement).style.display = text.includes(query) ? 'block' : 'none';
+      });
+    });
+  </script>
+</Layout>
