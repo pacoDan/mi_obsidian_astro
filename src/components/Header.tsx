@@ -1,14 +1,18 @@
 import {
+  Cloud,
+  CloudOff,
   Download,
   Edit3,
   Eye,
   Menu,
   Palette,
+  RefreshCw,
   Search,
   Upload,
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import type { SyncState } from '../types/vault';
 
 interface HeaderProps {
   vaultName: string;
@@ -18,12 +22,14 @@ interface HeaderProps {
   isOnline: boolean;
   sidebarOpen: boolean;
   exporting: boolean;
+  syncState: SyncState;
   onToggleSidebar: () => void;
   onOpenSearch: () => void;
   onOpenUpload: () => void;
   onToggleEdit: () => void;
   onOpenThemeCss: () => void;
   onExportZip: () => void;
+  onSyncNow: () => void;
   onGoHome: () => void;
 }
 
@@ -35,14 +41,39 @@ export function Header({
   isOnline,
   sidebarOpen,
   exporting,
+  syncState,
   onToggleSidebar,
   onOpenSearch,
   onOpenUpload,
   onToggleEdit,
   onOpenThemeCss,
   onExportZip,
+  onSyncNow,
   onGoHome,
 }: HeaderProps) {
+  const isSyncBusy =
+    syncState.phase === 'checking' ||
+    syncState.phase === 'uploading' ||
+    syncState.phase === 'server-unpacking' ||
+    syncState.phase === 'downloading';
+
+  const syncLabel =
+    syncState.phase === 'uploading'
+      ? 'Subiendo'
+      : syncState.phase === 'server-unpacking'
+        ? 'Descomp.'
+        : syncState.phase === 'downloading'
+          ? `${syncState.progressCurrent}/${syncState.progressTotal}`
+          : syncState.phase === 'checking'
+            ? 'Sync…'
+            : syncState.pendingCount > 0
+              ? `Pend(${syncState.pendingCount})`
+              : syncState.phase === 'synced'
+                ? 'Sync'
+                : syncState.phase === 'local-only'
+                  ? 'Local'
+                  : 'Sync';
+
   return (
     <header className="app-header">
       <div className="header-left">
@@ -125,11 +156,28 @@ export function Header({
           <span className="action-label">{exporting ? '…' : 'Export'}</span>
         </button>
 
+        <button
+          type="button"
+          className={`header-action-btn sync-action-btn sync-${syncState.phase}`}
+          onClick={onSyncNow}
+          disabled={isSyncBusy}
+          title={`${syncState.message} — Clic para sincronizar con el servidor`}
+        >
+          {isSyncBusy ? (
+            <RefreshCw size={15} className="spin-icon" />
+          ) : syncState.phase === 'offline' || syncState.phase === 'local-only' ? (
+            <CloudOff size={15} />
+          ) : (
+            <Cloud size={15} />
+          )}
+          <span className="action-label">{syncLabel}</span>
+        </button>
+
         <span
           className={`network-pill ${isOnline ? 'online' : 'offline'}`}
           title={
             isOnline
-              ? 'Conectado — Datos sincronizados en IndexedDB local'
+              ? `Conectado — ${syncState.message}`
               : 'Modo Offline activo — Sirviendo desde IndexedDB y Service Worker'
           }
         >

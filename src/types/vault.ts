@@ -29,6 +29,8 @@ export interface VaultFile {
   headings: HeadingItem[];
   /** Word count for status bar */
   wordCount: number;
+  /** Optional SHA-256 hex digest synced with server */
+  sha256?: string;
 }
 
 export interface DiagramCacheEntry {
@@ -46,6 +48,43 @@ export interface AppSettings {
   contentMaxWidth: number;
   vaultName: string;
   lastOpenedPath: string | null;
+  serverRevision?: string | null;
+}
+
+export interface SyncQueueItem {
+  id: string;
+  kind: 'zip' | 'file-put' | 'file-delete';
+  mode?: 'replace' | 'merge';
+  vaultName?: string;
+  path?: string;
+  blob?: Blob;
+  content?: string;
+  createdAt: number;
+  retries: number;
+  lastError?: string;
+}
+
+export type SyncPhase =
+  | 'idle'
+  | 'checking'
+  | 'uploading'
+  | 'server-unpacking'
+  | 'downloading'
+  | 'synced'
+  | 'pending'
+  | 'offline'
+  | 'local-only'
+  | 'error';
+
+export interface SyncState {
+  phase: SyncPhase;
+  pendingCount: number;
+  progressCurrent: number;
+  progressTotal: number;
+  message: string;
+  serverRevision: string | null;
+  lastSyncedAt: number | null;
+  serverAvailable: boolean;
 }
 
 export type ThemePreset = 'lazyvim' | 'obsidian' | 'docusaurus-light' | 'high-contrast';

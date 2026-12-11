@@ -117,11 +117,10 @@ export async function importFileList(
   return records;
 }
 
-export async function exportVaultToZip(
+export async function packVaultToZipBlob(
   files: VaultFile[],
-  vaultName = 'rekomendashi-vault',
   onProgress?: (p: ZipProgress) => void,
-): Promise<void> {
+): Promise<Blob> {
   const id = crypto.randomUUID();
   const worker = getZipWorker();
   const items: ZipPackItem[] = [];
@@ -155,7 +154,15 @@ export async function exportVaultToZip(
     worker.postMessage({ type: 'pack', id, items }, transferables);
   });
 
-  const blob = new Blob([zipBuffer], { type: 'application/zip' });
+  return new Blob([zipBuffer], { type: 'application/zip' });
+}
+
+export async function exportVaultToZip(
+  files: VaultFile[],
+  vaultName = 'rekomendashi-vault',
+  onProgress?: (p: ZipProgress) => void,
+): Promise<void> {
+  const blob = await packVaultToZipBlob(files, onProgress);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   const safeName = vaultName

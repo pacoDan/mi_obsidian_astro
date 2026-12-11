@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { monolithApiPlugin } from './server/vitePlugin';
 
 export default defineConfig({
   plugins: [
+    monolithApiPlugin(),
     react(),
     VitePWA({
       registerType: 'autoUpdate',

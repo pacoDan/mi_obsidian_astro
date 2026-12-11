@@ -1937,3 +1937,64 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ============================================================================
+   Background Server Sync Indicators
+   ============================================================================ */
+
+@keyframes spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin-icon {
+  animation: spin-slow 1s linear infinite;
+}
+
+.sync-action-btn.sync-synced {
+  border-color: color-mix(in srgb, var(--accent-green) 45%, var(--border-subtle));
+  color: var(--accent-green);
+}
+
+.sync-action-btn.sync-uploading,
+.sync-action-btn.sync-server-unpacking,
+.sync-action-btn.sync-downloading,
+.sync-action-btn.sync-checking {
+  border-color: color-mix(in srgb, var(--accent-cyan) 55%, var(--border-subtle));
+  color: var(--accent-cyan);
+}
+
+.sync-action-btn.sync-pending,
+.sync-action-btn.sync-offline {
+  border-color: color-mix(in srgb, var(--accent-yellow) 55%, var(--border-subtle));
+  color: var(--accent-yellow);
+}
+
+.sync-action-btn.sync-error {
+  border-color: color-mix(in srgb, var(--accent-red) 55%, var(--border-subtle));
+  color: var(--accent-red);
+}
+
+.status-sync-synced {
+  color: var(--accent-green);
+}
+
+.status-sync-uploading,
+.status-sync-server-unpacking,
+.status-sync-downloading {
+  color: var(--accent-cyan);
+}
+
+.status-sync-pending,
+.status-sync-offline {
+  color: var(--accent-yellow);
+}
+
+.status-sync-error {
+  color: var(--accent-red);
+}

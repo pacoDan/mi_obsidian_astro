@@ -5,7 +5,12 @@ import type { VaultFile } from '../types/vault';
 
 interface UploadModalProps {
   open: boolean;
-  onImportComplete: (files: VaultFile[], mode: 'replace' | 'merge', vaultName?: string) => Promise<void>;
+  onImportComplete: (
+    files: VaultFile[],
+    mode: 'replace' | 'merge',
+    vaultName?: string,
+    rawZipFile?: File,
+  ) => Promise<void>;
   onRestoreDemo: () => Promise<void>;
   onClose: () => void;
 }
@@ -38,7 +43,7 @@ export function UploadModal({
         throw new Error('El archivo ZIP no contiene documentos compatibles.');
       }
       const cleanName = file.name.replace(/\.zip$/i, '');
-      await onImportComplete(records, mode, cleanName);
+      await onImportComplete(records, mode, cleanName, file);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error descomprimiendo archivo ZIP');
@@ -98,7 +103,9 @@ export function UploadModal({
       <div className="modal-card upload-modal-card">
         <div className="modal-card-header">
           <div>
-            <span className="modal-eyebrow">POST /upload · JSZip Web Worker → IndexedDB</span>
+            <span className="modal-eyebrow">
+              JSZip Web Worker → IndexedDB + Sync Async al Servidor
+            </span>
             <h2>Importar Documentos / Vault</h2>
           </div>
           <button
@@ -145,7 +152,8 @@ export function UploadModal({
           <UploadCloud size={36} className="dropzone-icon" />
           <p className="dropzone-title">Arrastra aquí tu archivo .ZIP o archivos Markdown / PDF</p>
           <p className="dropzone-sub">
-            Descompresión 100% local en Web Worker · Persistencia offline en IndexedDB (Dexie.js)
+            Descompresión inmediata en navegador (Web Worker + IndexedDB) y sincronización
+            asíncrona en 2do plano con el servidor compartido
           </p>
 
           <div className="dropzone-actions">

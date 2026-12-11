@@ -1,10 +1,11 @@
 import { Download } from 'lucide-react';
-import type { AppMode, VaultFile } from '../types/vault';
+import type { AppMode, SyncState, VaultFile } from '../types/vault';
 
 interface StatusBarProps {
   mode: AppMode;
   activeFile: VaultFile | null;
   totalFiles: number;
+  syncState: SyncState;
   pwaState: 'installed' | 'installable' | 'offline-ready' | 'browser';
   canInstallPwa: boolean;
   onInstallPwa: () => void;
@@ -14,6 +15,7 @@ export function StatusBar({
   mode,
   activeFile,
   totalFiles,
+  syncState,
   pwaState,
   canInstallPwa,
   onInstallPwa,
@@ -46,7 +48,12 @@ export function StatusBar({
 
       <div className="status-right">
         <span className="status-segment">{wordsLabel}</span>
-        <span className="status-segment hide-sm">Sync: Local IndexedDB</span>
+        <span
+          className={`status-segment hide-sm status-sync-${syncState.phase}`}
+          title={syncState.message}
+        >
+          Sync: {syncState.message}
+        </span>
         {canInstallPwa ? (
           <button
             type="button"

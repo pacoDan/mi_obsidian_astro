@@ -4,6 +4,7 @@ import type {
   DiagramCacheEntry,
   FileCategory,
   HeadingItem,
+  SyncQueueItem,
   TreeNode,
   VaultFile,
 } from '../types/vault';
@@ -12,6 +13,7 @@ export class RekomendashiDB extends Dexie {
   files!: Table<VaultFile, string>;
   diagrams!: Table<DiagramCacheEntry, string>;
   settings!: Table<AppSettings, string>;
+  syncQueue!: Table<SyncQueueItem, string>;
 
   constructor() {
     super('RekomendashiVaultDB');
@@ -19,6 +21,12 @@ export class RekomendashiDB extends Dexie {
       files: 'path, name, folder, ext, category, updatedAt',
       diagrams: 'key, kind, updatedAt',
       settings: 'id',
+    });
+    this.version(2).stores({
+      files: 'path, name, folder, ext, category, updatedAt',
+      diagrams: 'key, kind, updatedAt',
+      settings: 'id',
+      syncQueue: 'id, kind, path, createdAt',
     });
   }
 }
@@ -185,6 +193,7 @@ export function buildVaultFileRecord(params: {
   blob?: Blob;
   size?: number;
   updatedAt?: number;
+  sha256?: string;
 }): VaultFile {
   const path = normalizePath(params.path);
   const parts = path.split('/');
@@ -224,6 +233,7 @@ export function buildVaultFileRecord(params: {
     title,
     headings,
     wordCount,
+    sha256: params.sha256,
   };
 }
 

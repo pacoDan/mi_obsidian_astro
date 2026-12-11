@@ -1,0 +1,7 @@
+node_modules
+dist
+dev-dist
+vault-data
+.git
+.vscode
+*.log

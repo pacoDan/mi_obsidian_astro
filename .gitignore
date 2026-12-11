@@ -1,6 +1,8 @@
 # Build & dependencies
 dist/
+dev-dist/
 node_modules/
+vault-data/
 
 # Logs
 npm-debug.log*

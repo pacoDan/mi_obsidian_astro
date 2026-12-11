@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildFileTree,
   buildVaultFileRecord,
@@ -13,6 +13,7 @@ import {
 import { createDemoVaultFiles } from './services/demoVault';
 import { navigateTo, parseRoute } from './services/router';
 import { searchEngine } from './services/searchEngine';
+import { syncService } from './services/syncService';
 import { exportVaultToZip } from './services/zipService';
 import type {
   AppMode,
@@ -20,6 +21,7 @@ import type {
   HeadingItem,
   RouteState,
   SearchParams,
+  SyncState,
   VaultFile,
 } from './types/vault';
 import { Header } from './components/Header';
@@ -77,6 +79,8 @@ export function App() {
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [syncState, setSyncState] = useState<SyncState>(() => syncService.getState());
+  const activePathRef = useRef<string | null>(null);
 
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [pwaState, setPwaState] = useState<
@@ -90,7 +94,14 @@ export function App() {
     }, 3200);
   }, []);
 
-  // Load IndexedDB vault + settings on startup
+  const refreshFilesFromDb = useCallback(async () => {
+    const loadedFiles = await db.files.toArray();
+    searchEngine.rebuild(loadedFiles);
+    setFiles(loadedFiles);
+    setIndexVersion((v) => v + 1);
+  }, []);
+
+  // Load IndexedDB vault + settings on startup, then asynchronously sync with deployed server
   const reloadFromDb = useCallback(async () => {
     const [loadedSettings, loadedFiles] = await Promise.all([
       getAppSettings(),
@@ -108,11 +119,36 @@ export function App() {
     setFiles(vaultFiles);
     setIndexVersion((v) => v + 1);
     setReady(true);
+
+    // Background sync with deployed server (never blocks initial render)
+    void syncService.syncWithServer({
+      priorityPath: loadedSettings.lastOpenedPath,
+    });
   }, []);
 
   useEffect(() => {
     void reloadFromDb();
   }, [reloadFromDb]);
+
+  // Subscribe to background sync service + SSE multi-user server events
+  useEffect(() => {
+    syncService.setCallbacks({
+      onFilesChanged: () => {
+        void refreshFilesFromDb();
+      },
+      onSettingsChanged: (vaultName, revision) => {
+        setSettings((prev) => ({ ...prev, vaultName, serverRevision: revision }));
+      },
+    });
+
+    const unsub = syncService.subscribe(setSyncState);
+    syncService.startRealtimeSync(() => activePathRef.current);
+
+    return () => {
+      unsub();
+      syncService.stopRealtimeSync();
+    };
+  }, [refreshFilesFromDb]);
 
   // Apply theme, typography tokens, and custom CSS live
   useEffect(() => {
@@ -169,7 +205,10 @@ export function App() {
 
   // Online/Offline & PWA installation detection
   useEffect(() => {
-    const onOnline = () => setIsOnline(true);
+    const onOnline = () => {
+      setIsOnline(true);
+      void syncService.syncWithServer({ priorityPath: activePathRef.current });
+    };
     const onOffline = () => setIsOnline(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
@@ -241,6 +280,10 @@ export function App() {
     return findHomeFile(files);
   }, [route, filesMap, files, settings.lastOpenedPath]);
 
+  useEffect(() => {
+    activePathRef.current = activeFile?.path ?? null;
+  }, [activeFile?.path]);
+
   const openFileByPath = useCallback(
     (path: string) => {
       const target = filesMap.get(path);
@@ -267,7 +310,9 @@ export function App() {
       });
       searchEngine.upsert(saved);
       setIndexVersion((v) => v + 1);
-      showToast(`Guardado localmente: ${path}`);
+      // Asynchronous background sync to server
+      void syncService.enqueueFilePut(saved.path, content);
+      showToast(`Guardado local y sincronizando: ${path}`);
     },
     [showToast],
   );
@@ -280,9 +325,10 @@ export function App() {
     if (!rawName) return;
     const normalized = rawName.endsWith('.md') ? rawName : `${rawName}.md`;
     const title = normalized.split('/').pop()?.replace(/\.md$/i, '') || 'Nueva Nota';
+    const initialContent = `---\ntitle: ${title}\n---\n\n# ${title}\n\nEscribe tu contenido aquí...\n`;
     const record = buildVaultFileRecord({
       path: normalized,
-      content: `---\ntitle: ${title}\n---\n\n# ${title}\n\nEscribe tu contenido aquí...\n`,
+      content: initialContent,
     });
     await db.files.put(record);
     setFiles((prev) => {
@@ -291,12 +337,18 @@ export function App() {
     });
     searchEngine.upsert(record);
     setIndexVersion((v) => v + 1);
+    void syncService.enqueueFilePut(record.path, initialContent);
     navigateTo({ view: 'editor', filepath: record.path });
     showToast(`Nota creada: ${record.path}`);
   }, [showToast]);
 
   const handleImportComplete = useCallback(
-    async (imported: VaultFile[], mode: 'replace' | 'merge', newVaultName?: string) => {
+    async (
+      imported: VaultFile[],
+      mode: 'replace' | 'merge',
+      newVaultName?: string,
+      rawZipFile?: File,
+    ) => {
       if (mode === 'replace') {
         await replaceVaultFiles(imported);
       } else {
@@ -325,7 +377,17 @@ export function App() {
       } else {
         navigateTo({ view: 'home' });
       }
-      showToast(`Importados ${imported.length} archivos en IndexedDB`);
+
+      // Immediately after local load completes, sync asynchronously to deployed server in background
+      if (rawZipFile) {
+        void syncService.enqueueZipSync(rawZipFile, mode, newVaultName);
+      } else {
+        syncService.enqueueFilesSyncInBackground(imported, mode, newVaultName);
+      }
+
+      showToast(
+        `Importados ${imported.length} archivos en navegador · Sincronizando con servidor en 2do plano…`,
+      );
     },
     [showToast],
   );
@@ -337,12 +399,19 @@ export function App() {
     setFiles(demo);
     setIndexVersion((v) => v + 1);
     const updated = await updateAppSettings({
-      vaultName: 'MDs Docs',
+      vaultName: 'Rekomendashi Docs',
       lastOpenedPath: 'README.md',
     });
     setSettings(updated);
     navigateTo({ view: 'home' });
-    showToast('Vault demo restaurado en IndexedDB');
+    syncService.enqueueFilesSyncInBackground(demo, 'replace', 'Rekomendashi Docs');
+    showToast('Vault demo restaurado · Sincronizando con servidor en 2do plano…');
+  }, [showToast]);
+
+  const handleSyncNow = useCallback(async () => {
+    const ok = await syncService.syncWithServer({ priorityPath: activePathRef.current });
+    const latest = syncService.getState();
+    showToast(ok ? latest.message : `Sync: ${latest.message}`);
   }, [showToast]);
 
   const handleExportZip = useCallback(async () => {
@@ -403,6 +472,7 @@ export function App() {
         isOnline={isOnline}
         sidebarOpen={sidebarOpen}
         exporting={exporting}
+        syncState={syncState}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenUpload={() => setUploadOpen(true)}
@@ -416,6 +486,7 @@ export function App() {
         }}
         onOpenThemeCss={() => setThemeModalOpen(true)}
         onExportZip={handleExportZip}
+        onSyncNow={() => void handleSyncNow()}
         onGoHome={() => {
           const home = findHomeFile(files);
           if (home) setSelectedPath(home.path);
@@ -546,6 +617,7 @@ export function App() {
         mode={appMode}
         activeFile={activeFile}
         totalFiles={files.length}
+        syncState={syncState}
         pwaState={pwaState}
         canInstallPwa={Boolean(deferredPrompt)}
         onInstallPwa={handleInstallPwa}
