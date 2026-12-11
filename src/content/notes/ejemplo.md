@@ -1,5 +1,0 @@
----
-title: Mi Nota
----
-
-Contenido...
